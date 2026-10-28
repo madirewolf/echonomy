@@ -456,7 +456,18 @@ async function enterLibrary() {
   show('view-library');
   try {
     state.me = await spotifyGet('/me');
-  } catch {
+  } catch (error) {
+    // 401 is already routed to the landing view by spotifyRequest; everything
+    // else (notably the 403 every non-allowlisted account gets) would strand
+    // the user on a dead library view with no explanation.
+    if (!error.message?.includes('expired')) {
+      sessionStorage.removeItem('pm_token');
+      state.token = null;
+      show('view-landing');
+      $('#hero-note').textContent = error.status === 403
+        ? 'ACCESS DENIED // This Spotify account is not on the app allowlist. Dev-mode apps are capped at 5 users; the owner must add your account email under User Management in the Spotify developer dashboard.'
+        : 'SPOTIFY LINK FAILED // Could not load your profile. Reconnect to retry.';
+    }
     return;
   }
 
@@ -587,14 +598,37 @@ async function scanSource(source, sourceLabel) {
   let foundTracks = 0;
   let relationshipCount = 0;
   const noRoots = [];
+  const failed = [];
   const queue = [...tracks];
+  const retried = new Set();
 
   const workers = Array.from({ length: 3 }, async () => {
     while (queue.length) {
       const track = queue.shift();
       try {
         const response = await fetch(`/api/samples?artist=${encodeURIComponent(track.artist)}&title=${encodeURIComponent(track.title)}`);
+        // A failed lookup is not "no known roots" — mislabeling it would
+        // present rate-limit noise as an authoritative negative.
+        if (response.status === 429 && !retried.has(track.id)) {
+          retried.add(track.id);
+          const wait = Math.max(1, Number(response.headers.get('Retry-After') || 5));
+          await new Promise((resolve) => setTimeout(resolve, (wait + 0.25) * 1000));
+          queue.push(track);
+          continue;
+        }
+        if (!response.ok) {
+          failed.push(track);
+          done++;
+          fill.style.width = `${(done / tracks.length) * 100}%`;
+          continue;
+        }
         const data = await response.json();
+        if (data.available === false) {
+          failed.push(track);
+          done++;
+          fill.style.width = `${(done / tracks.length) * 100}%`;
+          continue;
+        }
         const relationships = collectRelationships(data, track);
         if (relationships.length) {
           foundTracks++;
@@ -617,7 +651,7 @@ async function scanSource(source, sourceLabel) {
           noRoots.push(track);
         }
       } catch {
-        noRoots.push(track);
+        failed.push(track);
       }
       done++;
       fill.style.width = `${(done / tracks.length) * 100}%`;
@@ -626,21 +660,30 @@ async function scanSource(source, sourceLabel) {
   });
   await Promise.all(workers);
 
+  const failedNote = failed.length
+    ? ` // ${failed.length} LOOKUP${failed.length === 1 ? '' : 'S'} FAILED`
+    : '';
   label.textContent = relationshipCount
-    ? `SCAN COMPLETE // ${relationshipCount} ROOTS ACROSS ${foundTracks}/${tracks.length} TRACKS`
-    : 'SCAN COMPLETE // NO COMMUNITY-MAPPED ROOTS FOUND';
+    ? `SCAN COMPLETE // ${relationshipCount} ROOTS ACROSS ${foundTracks}/${tracks.length} TRACKS${failedNote}`
+    : `SCAN COMPLETE // NO COMMUNITY-MAPPED ROOTS FOUND${failedNote}`;
 
   configurePlaylistForge();
 
-  if (noRoots.length && foundTracks) {
-    rest.innerHTML = '<p class="rest-head">NULL_RESULTS // NO KNOWN ROOTS YET</p>' +
-      noRoots.slice(0, 40).map((track) => `
-        <div class="rest-row">
-          ${track.art ? `<img src="${esc(track.art)}" alt="" />` : '<span></span>'}
-          <span class="rest-title">${esc(track.title)}</span>
-          <span>${esc(track.artist)}</span>
-        </div>`).join('');
+  const restRows = (list) => list.slice(0, 40).map((track) => `
+    <div class="rest-row">
+      ${track.art ? `<img src="${esc(track.art)}" alt="" />` : '<span></span>'}
+      <span class="rest-title">${esc(track.title)}</span>
+      <span>${esc(track.artist)}</span>
+    </div>`).join('');
+
+  let restHtml = '';
+  if (failed.length) {
+    restHtml += `<p class="rest-head">SIGNAL LOST // ${failed.length} LOOKUP${failed.length === 1 ? '' : 'S'} FAILED - RESCAN TO RETRY</p>` + restRows(failed);
   }
+  if (noRoots.length && foundTracks) {
+    restHtml += '<p class="rest-head">NULL_RESULTS // NO KNOWN ROOTS YET</p>' + restRows(noRoots);
+  }
+  rest.innerHTML = restHtml;
   state.scanning = false;
 }
 

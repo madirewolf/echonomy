@@ -134,7 +134,7 @@ app.get('/api/samples', publicApiRateLimit, async (req, res) => {
     const wantTitle = normalize(cleanTitle(title));
     const hit =
       hits.find((h) => {
-        const a = normalize(h.result.artist_names || h.result.primary_artist.name);
+        const a = normalize(h.result.artist_names || h.result.primary_artist?.name || '');
         const t = normalize(h.result.title);
         return (a.includes(wantArtist) || wantArtist.includes(a)) && (t.includes(wantTitle) || wantTitle.includes(t));
       }) || null;
