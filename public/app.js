@@ -40,7 +40,7 @@ async function boot() {
   state.config = config;
   state.demo = demo;
 
-  buildMarquee();
+  buildExamples();
   $('#cta-demo').addEventListener('click', () => {
     show('view-demo');
     renderDemoFeed();
@@ -52,13 +52,13 @@ async function boot() {
   const note = $('#hero-note');
   const isPublicDeployment = !['127.0.0.1', 'localhost'].includes(location.hostname);
   if (!config.spotifyClientId) {
-    note.textContent = 'OFFLINE // Spotify Client ID missing. Demo protocol remains available.';
+    note.textContent = 'Spotify is not set up on this server yet. The demo still works.';
   } else if (isPublicDeployment) {
-    note.textContent = 'PUBLIC BETA // Demo is open. Spotify scans are limited to allowlisted testers.';
+    note.textContent = 'Public beta. The demo is open to everyone, and Spotify scans are limited to allowlisted testers.';
   } else if (config.geniusEnabled) {
-    note.textContent = 'SYSTEM READY // Spotify and Genius uplinks detected.';
+    note.textContent = 'Spotify and Genius are connected.';
   } else {
-    note.textContent = 'PARTIAL LINK // Spotify ready. Genius sample intelligence is offline.';
+    note.textContent = 'Spotify is connected, but Genius sample data is offline.';
   }
 
   if (location.pathname === '/callback') {
@@ -69,27 +69,27 @@ async function boot() {
   if (state.token && sessionStorage.getItem('pm_scope_version') !== AUTH_SCOPE_VERSION) {
     sessionStorage.removeItem('pm_token');
     state.token = null;
-    note.textContent = 'PERMISSION UPDATE // Reconnect Spotify once to unlock root-playlist compilation.';
+    note.textContent = 'Reconnect Spotify once so ECHONOMY can build root playlists.';
   }
 
   if (state.token) enterLibrary();
 }
 
-function buildMarquee() {
-  const track = $('#marquee-track');
-  const tracks = state.demo?.tracks || [];
+function buildExamples() {
+  const list = $('#hero-examples');
+  const tracks = (state.demo?.tracks || []).slice(0, 4);
   if (!tracks.length) {
-    $('.hero-marquee').style.display = 'none';
+    list.hidden = true;
     return;
   }
-  const pairs = tracks.map((t) =>
-    `<span class="pair"><strong>${esc(t.title)}</strong><span class="arrow">::DNA::</span>${esc(t.sample_title)} / ${esc(t.sample_artist)}${t.sample_year ? ` / ${t.sample_year}` : ''}</span>`
-  );
-  track.innerHTML = pairs.join('') + pairs.join('');
+  list.innerHTML = tracks.map((t) => {
+    const verb = /interpolat/i.test(t.element || '') ? 'interpolates' : 'samples';
+    return `<li><strong>${esc(t.title)}</strong><span>${verb} ${esc(t.sample_title)}, ${esc(t.sample_artist)}${t.sample_year ? `, ${esc(t.sample_year)}` : ''}</span></li>`;
+  }).join('');
 }
 
 function ytFacade(videoId, label) {
-  if (!videoId) return '<div class="embed"><div class="shroud-hint" style="margin:auto">NO_VIDEO_SIGNAL</div></div>';
+  if (!videoId) return '<div class="embed"><p class="embed-empty">No video</p></div>';
   return `
     <div class="embed">
       <button class="yt-facade" data-yt="${esc(videoId)}" data-label="${esc(label)}" aria-label="Play ${esc(label)}"
@@ -131,8 +131,8 @@ function previewPlayer(idx) {
         <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
       </button>
       <div class="preview-info">
-        <div class="preview-name" id="pp-name-${idx}">RESOLVING AUDIO SIGNAL...</div>
-        <div class="preview-sub">30 SEC / APPLE MUSIC RELAY</div>
+        <div class="preview-name" id="pp-name-${idx}">Finding a preview...</div>
+        <div class="preview-sub">30-second preview from Apple Music</div>
         <div class="preview-bar"><div class="preview-bar-fill" id="pp-fill-${idx}"></div></div>
       </div>
     </div>`;
@@ -150,10 +150,10 @@ async function hydratePreview(idx, artist, title) {
     const data = await response.json();
     const previewUrl = safeUrl(data.previewUrl);
     if (!data.found || !previewUrl) {
-      name.textContent = `${title} / NO PREVIEW FOUND`;
+      name.textContent = `${title} · no preview found`;
       return;
     }
-    name.textContent = `${data.itunesTitle} / ${data.itunesArtist}`;
+    name.textContent = `${data.itunesTitle} · ${data.itunesArtist}`;
     const artUrl = safeUrl(data.artworkUrl);
     if (artUrl) art.src = artUrl;
     const audio = new Audio(previewUrl);
@@ -179,16 +179,9 @@ async function hydratePreview(idx, artist, title) {
       fill.style.width = '0%';
     });
   } catch {
-    name.textContent = `${title} / PREVIEW OFFLINE`;
+    name.textContent = `${title} · preview unavailable`;
   }
 }
-
-const inView = 'IntersectionObserver' in window
-  ? new IntersectionObserver(
-      (entries) => entries.forEach((entry) => entry.isIntersecting && entry.target.classList.add('in-view')),
-      { rootMargin: '-40px' }
-    )
-  : { observe: (element) => element.classList.add('in-view') };
 
 let specimenSeq = 0;
 
@@ -213,12 +206,12 @@ function isSameArtist(left, right) {
 
 function relationshipMeta(kind) {
   if (kind === 'sample') {
-    return { tag: 'AUDIO SAMPLE', connector: 'SAMPLED FROM', source: 'SOURCE DNA', chip: 'chip--sample' };
+    return { tag: 'Audio sample', connector: 'sampled from', cls: 'kind is-sample' };
   }
   if (kind === 'self-reference') {
-    return { tag: 'SELF-REFERENCE', connector: 'REFERENCES', source: 'INTERNAL ECHO', chip: 'chip--reference' };
+    return { tag: 'Self-reference', connector: 'references', cls: 'kind' };
   }
-  return { tag: 'INTERPOLATION', connector: 'INTERPOLATES', source: 'MELODIC DNA', chip: 'chip--interpolation' };
+  return { tag: 'Interpolation', connector: 'interpolates', cls: 'kind' };
 }
 
 function collectRelationships(data, child) {
@@ -244,10 +237,11 @@ function collectRelationships(data, child) {
 }
 
 function yearGapText(childYear, rootYear) {
-  if (!childYear || !rootYear) return 'DATE UNKNOWN';
-  if (rootYear >= childYear) return 'TIMELINE ECHO';
+  if (!childYear || !rootYear) return 'year unknown';
+  if (rootYear === childYear) return 'same year';
+  if (rootYear > childYear) return 'released later';
   const gap = childYear - rootYear;
-  return `${gap}Y BACKTRACE`;
+  return `${gap} year${gap === 1 ? '' : 's'} earlier`;
 }
 
 function dnaCard(spec) {
@@ -256,21 +250,18 @@ function dnaCard(spec) {
   element.className = 'specimen';
   element.id = `case-${caseNumber}`;
   const singleMeta = spec.roots.length === 1 ? relationshipMeta(spec.roots[0].kind) : null;
-  const connector = singleMeta ? singleMeta.connector : 'MULTI-ROOT GRAPH';
+  const connector = singleMeta ? singleMeta.connector : 'several roots';
+  const count = spec.roots.length;
 
-  const rootHtml = spec.roots.map((root, index) => {
+  const rootHtml = spec.roots.map((root) => {
     const meta = relationshipMeta(root.kind);
     const link = safeUrl(root.link);
     return `
-      <section class="root-node" data-relation="${esc(root.kind)}" data-node="NODE_${String(index + 1).padStart(2, '0')}">
-        <div class="track-meta">
-          <span class="chip ${meta.chip}">${meta.tag}</span>
-          <span class="chip">${root.year ? esc(root.year) : 'YEAR_NA'}</span>
-          ${root.element ? `<span class="chip">${esc(root.element)}</span>` : ''}
-        </div>
+      <section class="root-node" data-relation="${esc(root.kind)}">
+        <p class="meta"><span class="${meta.cls}">${meta.tag}</span> · ${root.year ? esc(root.year) : 'year unknown'}${root.element ? ` · ${esc(root.element)}` : ''}</p>
         <div>
           <h3 class="track-title">${esc(root.title)}</h3>
-          <p class="track-artist">${esc(root.artist)}${link ? ` / <a href="${esc(link)}" target="_blank" rel="noopener">VERIFY DATA</a>` : ''}</p>
+          <p class="track-artist">${esc(root.artist)}${link ? ` · <a href="${esc(link)}" target="_blank" rel="noopener">Verify on Genius</a>` : ''}</p>
         </div>
         ${root.embedHtml || ''}
         ${root.story ? `<p class="track-story">${esc(root.story)}</p>` : ''}
@@ -278,16 +269,9 @@ function dnaCard(spec) {
   }).join('');
 
   element.innerHTML = `
-    <header class="case-head">
-      <span>CASE_FILE <strong>#${caseNumber}</strong> / ${esc(spec.child.title)}</span>
-      <span class="case-nodes">${spec.roots.length} DNA_NODE${spec.roots.length === 1 ? '' : 'S'} DETECTED</span>
-    </header>
     <div class="specimen-grid">
       <section class="track track--child">
-        <div class="track-meta">
-          <span class="chip">${spec.child.year ? esc(spec.child.year) : 'DATE_NA'}</span>
-          <span class="chip chip--accent">HOST TRACK</span>
-        </div>
+        <p class="meta">Case ${caseNumber} · host track · ${spec.child.year ? esc(spec.child.year) : 'year unknown'}</p>
         <div>
           <h3 class="track-title">${esc(spec.child.title)}</h3>
           <p class="track-artist">${esc(spec.child.artist)}</p>
@@ -297,17 +281,16 @@ function dnaCard(spec) {
 
       <div class="lineage" aria-hidden="true">
         <span class="lineage-label">${esc(connector)}</span>
-        <div class="lineage-core"><span></span></div>
+        <span class="lineage-core"></span>
         <span class="lineage-gap">${esc(yearGapText(spec.child.year, spec.roots[0]?.year))}</span>
       </div>
 
       <div class="root-zone">
         <div class="root-shroud">
-          <span class="shroud-virus"><i></i><i></i><i></i></span>
-          <p class="shroud-hint">${spec.roots.length} ENCRYPTED ROOT NODE${spec.roots.length === 1 ? '' : 'S'} FOUND IN WAVEFORM</p>
-          <button class="btn btn--toxic btn--small reveal-cta">DECRYPT ${spec.roots.length === 1 ? 'SOURCE' : `${spec.roots.length} ROOTS`}</button>
+          <p class="shroud-hint">${count === 1 ? 'One encrypted root' : `${count} encrypted roots`} under the waveform</p>
+          <button class="btn btn--toxic btn--small reveal-cta">Decrypt ${count === 1 ? 'the source' : `${count} roots`}</button>
         </div>
-        <div class="root-list ${spec.roots.length === 1 ? 'root-list--single' : ''}">${rootHtml}</div>
+        <div class="root-list ${count === 1 ? 'root-list--single' : ''}">${rootHtml}</div>
       </div>
     </div>`;
 
@@ -318,7 +301,6 @@ function dnaCard(spec) {
     spec.roots.forEach((root) => root.hydrate?.());
   });
 
-  inView.observe(element);
   return element;
 }
 
@@ -387,7 +369,7 @@ async function handleSpotifyCallback() {
   const authError = query.get('error');
   history.replaceState({}, '', '/');
   if (authError) {
-    $('#hero-note').textContent = `SPOTIFY AUTH ABORTED // ${authError}`;
+    $('#hero-note').textContent = `Spotify sign-in stopped: ${authError}`;
     return;
   }
   const verifier = sessionStorage.getItem('pm_verifier');
@@ -428,7 +410,7 @@ async function spotifyRequest(path, options = {}) {
     state.token = null;
     $('#head-right').innerHTML = '';
     show('view-landing');
-    $('#hero-note').textContent = 'SESSION EXPIRED // Reconnect Spotify to resume tracing.';
+    $('#hero-note').textContent = 'Your Spotify session expired. Reconnect to keep tracing.';
     throw new Error('Spotify session expired. Connect again.');
   }
   if (response.status === 429) {
@@ -465,8 +447,8 @@ async function enterLibrary() {
       state.token = null;
       show('view-landing');
       $('#hero-note').textContent = error.status === 403
-        ? 'ACCESS DENIED // This Spotify account is not on the app allowlist. Dev-mode apps are capped at 5 users; the owner must add your account email under User Management in the Spotify developer dashboard.'
-        : 'SPOTIFY LINK FAILED // Could not load your profile. Reconnect to retry.';
+        ? 'This Spotify account is not on the allowlist. Spotify caps dev-mode apps at 5 users, so the owner has to add your account email under User Management in the Spotify developer dashboard.'
+        : 'Could not load your Spotify profile. Reconnect to try again.';
     }
     return;
   }
@@ -475,19 +457,19 @@ async function enterLibrary() {
   $('#head-right').innerHTML = `
     ${profileImage ? `<img src="${esc(profileImage)}" alt="" />` : ''}
     <span>${esc(state.me.display_name || '')}</span>
-    <button class="btn btn--ghost btn--small" id="logout-btn">LOG OUT</button>`;
+    <button class="btn btn--small" id="logout-btn">Log out</button>`;
   $('#logout-btn').addEventListener('click', () => {
     sessionStorage.removeItem('pm_token');
     sessionStorage.removeItem('pm_scope_version');
     location.href = '/';
   });
 
-  const firstName = state.me.display_name?.split(' ')[0] || 'OPERATOR';
-  $('#library-title').textContent = `WELCOME, ${firstName.toUpperCase()}.`;
-  $('#library-sub').textContent = 'Choose a playlist host. The scanner will map every known sample and interpolation without collapsing multiple roots.';
+  const firstName = state.me.display_name?.split(' ')[0];
+  $('#library-title').textContent = firstName ? `WELCOME, ${firstName.toUpperCase()}.` : 'WELCOME.';
+  $('#library-sub').textContent = 'Pick a host playlist. The scan maps every known sample and interpolation and keeps each root separate.';
 
   const picker = $('#source-picker');
-  picker.innerHTML = '<button class="source-pill" data-source="top" data-label="Top Tracks">TOP TRACKS / 6 MONTHS</button>';
+  picker.innerHTML = '<button class="source-pill" data-source="top" data-label="Top Tracks">Top tracks, last 6 months</button>';
   try {
     const playlists = await spotifyGet('/me/playlists?limit=50');
     (playlists.items || []).forEach((playlist) => {
@@ -500,7 +482,7 @@ async function enterLibrary() {
       button.className = 'source-pill';
       button.dataset.source = `playlist:${playlist.id}`;
       button.dataset.label = playlist.name;
-      button.textContent = `${playlist.name.toUpperCase()} / ${total} TRACKS`;
+      button.textContent = `${playlist.name} · ${total} track${total === 1 ? '' : 's'}`;
       picker.appendChild(button);
     });
   } catch {}
@@ -573,23 +555,23 @@ async function scanSource(source, sourceLabel) {
 
   if (!state.config.geniusEnabled) {
     bar.hidden = true;
-    feed.innerHTML = '<p class="empty-note">GENIUS_LINK OFFLINE // Add <code>GENIUS_ACCESS_TOKEN</code> to <code>.env</code>, restart, and try again.</p>';
+    feed.innerHTML = '<p class="empty-note">Genius is not connected. Add <code>GENIUS_ACCESS_TOKEN</code> to <code>.env</code>, restart, and try again.</p>';
     state.scanning = false;
     return;
   }
 
   let tracks;
   try {
-    label.textContent = 'ACQUIRING SPOTIFY TRACK MANIFEST...';
+    label.textContent = 'Loading tracks from Spotify...';
     tracks = await fetchSourceTracks(source);
   } catch (error) {
-    label.textContent = `SCAN ABORTED // ${error.message || 'TRACK ACCESS FAILED'}`;
+    label.textContent = `Scan stopped: ${error.message || 'could not read the tracks'}`;
     state.scanning = false;
     return;
   }
 
   if (!tracks.length) {
-    label.textContent = 'SCAN COMPLETE // NO TRACKS IN HOST';
+    label.textContent = 'Done · this playlist has no tracks';
     state.scanning = false;
     return;
   }
@@ -655,17 +637,17 @@ async function scanSource(source, sourceLabel) {
       }
       done++;
       fill.style.width = `${(done / tracks.length) * 100}%`;
-      label.textContent = `TRACE ${done}/${tracks.length} // ${relationshipCount} DNA NODE${relationshipCount === 1 ? '' : 'S'} FOUND`;
+      label.textContent = `Tracing ${done} of ${tracks.length} · ${relationshipCount} root${relationshipCount === 1 ? '' : 's'} found`;
     }
   });
   await Promise.all(workers);
 
   const failedNote = failed.length
-    ? ` // ${failed.length} LOOKUP${failed.length === 1 ? '' : 'S'} FAILED`
+    ? ` · ${failed.length} lookup${failed.length === 1 ? '' : 's'} failed`
     : '';
   label.textContent = relationshipCount
-    ? `SCAN COMPLETE // ${relationshipCount} ROOTS ACROSS ${foundTracks}/${tracks.length} TRACKS${failedNote}`
-    : `SCAN COMPLETE // NO COMMUNITY-MAPPED ROOTS FOUND${failedNote}`;
+    ? `Done · ${relationshipCount} root${relationshipCount === 1 ? '' : 's'} in ${foundTracks} of ${tracks.length} tracks${failedNote}`
+    : `Done · no community-mapped roots found${failedNote}`;
 
   configurePlaylistForge();
 
@@ -678,10 +660,10 @@ async function scanSource(source, sourceLabel) {
 
   let restHtml = '';
   if (failed.length) {
-    restHtml += `<p class="rest-head">SIGNAL LOST // ${failed.length} LOOKUP${failed.length === 1 ? '' : 'S'} FAILED - RESCAN TO RETRY</p>` + restRows(failed);
+    restHtml += `<p class="rest-head">${failed.length} lookup${failed.length === 1 ? '' : 's'} failed. Scan again to retry.</p>` + restRows(failed);
   }
   if (noRoots.length && foundTracks) {
-    restHtml += '<p class="rest-head">NULL_RESULTS // NO KNOWN ROOTS YET</p>' + restRows(noRoots);
+    restHtml += '<p class="rest-head">No known roots yet</p>' + restRows(noRoots);
   }
   rest.innerHTML = restHtml;
   state.scanning = false;
@@ -703,7 +685,7 @@ function configurePlaylistForge() {
   const button = $('#create-roots-playlist');
   const roots = uniqueActualSampleRoots();
   forge.hidden = false;
-  $('#forge-count').textContent = `${roots.length} UNIQUE SAMPLE ROOT${roots.length === 1 ? '' : 'S'}`;
+  $('#forge-count').textContent = `${roots.length} unique sample root${roots.length === 1 ? '' : 's'}`;
   $('#forge-title').textContent = roots.length
     ? `Compile the source DNA from ${state.currentSourceLabel}.`
     : 'No literal samples found in this scan.';
@@ -711,7 +693,7 @@ function configurePlaylistForge() {
     ? 'Actual audio samples only. Interpolations and same-artist references are excluded.'
     : 'The relationship cards may still contain interpolations or self-references, but those are not sample sources.';
   button.disabled = roots.length === 0;
-  button.textContent = 'COMPILE TO SPOTIFY';
+  button.textContent = 'Compile to Spotify';
 }
 
 function spotifyTrackScore(candidate, root) {
@@ -745,7 +727,7 @@ async function createRootsPlaylist() {
   const button = $('#create-roots-playlist');
   const status = $('#forge-status');
   button.disabled = true;
-  button.textContent = 'COMPILING...';
+  button.textContent = 'Compiling...';
 
   try {
     const queue = [...roots];
@@ -757,7 +739,7 @@ async function createRootsPlaylist() {
         const match = await findSpotifyRoot(root).catch(() => null);
         if (match?.uri) matches.push(match);
         resolved++;
-        status.textContent = `RESOLVING ROOTS ON SPOTIFY // ${resolved}/${roots.length}`;
+        status.textContent = `Finding roots on Spotify: ${resolved} of ${roots.length}`;
       }
     });
     await Promise.all(workers);
@@ -765,7 +747,7 @@ async function createRootsPlaylist() {
     const uris = [...new Set(matches.map((track) => track.uri))];
     if (!uris.length) throw new Error('No source tracks could be matched confidently on Spotify.');
 
-    status.textContent = `CREATING PRIVATE PLAYLIST // ${uris.length} MATCHED ROOTS`;
+    status.textContent = `Creating a private playlist of ${uris.length} matched root${uris.length === 1 ? '' : 's'}`;
     const sourceName = state.currentSourceLabel || 'Your Library';
     const playlist = await spotifyRequest('/me/playlists', {
       method: 'POST',
@@ -787,14 +769,14 @@ async function createRootsPlaylist() {
     }
 
     const playlistUrl = safeUrl(playlist.external_urls?.spotify);
-    status.innerHTML = `COMPILE COMPLETE // ${uris.length}/${roots.length} ROOTS ADDED${playlistUrl ? ` // <a href="${esc(playlistUrl)}" target="_blank" rel="noopener">OPEN PLAYLIST</a>` : ''}`;
-    button.textContent = 'PLAYLIST COMPILED';
+    status.innerHTML = `Done. ${uris.length} of ${roots.length} roots added.${playlistUrl ? ` <a href="${esc(playlistUrl)}" target="_blank" rel="noopener">Open the playlist</a>` : ''}`;
+    button.textContent = 'Playlist compiled';
   } catch (error) {
     status.textContent = error.status === 403
-      ? 'PERMISSION DENIED // Log out, reconnect Spotify, and approve playlist access.'
-      : `COMPILE FAILED // ${error.message || 'UNKNOWN ERROR'}`;
+      ? 'Permission denied. Log out, reconnect Spotify, and approve playlist access.'
+      : `Compile failed: ${error.message || 'unknown error'}`;
     button.disabled = false;
-    button.textContent = 'RETRY COMPILE';
+    button.textContent = 'Try again';
   } finally {
     state.creatingPlaylist = false;
   }
