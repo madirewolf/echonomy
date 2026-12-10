@@ -465,7 +465,7 @@ async function enterLibrary() {
   });
 
   const firstName = state.me.display_name?.split(' ')[0];
-  $('#library-title').textContent = firstName ? `WELCOME, ${firstName.toUpperCase()}.` : 'WELCOME.';
+  $('#library-title').textContent = firstName ? `Welcome, ${firstName}.` : 'Welcome.';
   $('#library-sub').textContent = 'Pick a host playlist. The scan maps every known sample and interpolation and keeps each root separate.';
 
   const picker = $('#source-picker');
